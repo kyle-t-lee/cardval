@@ -37,6 +37,14 @@ class DataPaths:
         return self.root / "parquet" / "examples"
 
     @property
+    def predictions(self) -> Path:
+        return self.root / "parquet" / "predictions.parquet"
+
+    @property
+    def mlflow(self) -> Path:
+        return self.root / "mlflow"
+
+    @property
     def prices(self) -> Path:
         return self.root / "parquet" / "prices"
 

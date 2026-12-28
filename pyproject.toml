@@ -5,10 +5,14 @@ description = "30-day price forecasts for raw Pokemon cards"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "alembic>=1.20.1",
     "duckdb>=2.0.1",
     "httpx>=0.29.0",
+    "mlflow-skinny>=3.19.0",
+    "numpy>=2.6.0",
     "polars>=2.2.0",
     "py7zr>=1.1.5",
+    "sqlalchemy>=2.1.10",
 ]
 
 [project.scripts]

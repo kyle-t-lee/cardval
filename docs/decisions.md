@@ -49,14 +49,14 @@ outlier often needs later prices, which would leak.
 nothing without a rarity was a card. First Partner Pack is excluded with the jumbo cards, because its
 cards are oversized. Products sold as a set of V-UNION pieces are kept.
 **Alternative:** match words in product names. Rejected as fragile ("G Booster" is a card).
-*Made during milestone 2; pending owner review.*
+*Made during milestone 2; reviewed by the owner before milestone 3.*
 
 ## 10. Set release dates
 **Chosen:** TCGplayer's `publishedOn`, corrected by `reference/set_dates.csv`. For 14 sets it only
 showed the day we fetched it. Sets that mix cards from many years have no age. If a set was priced more
 than 180 days before its supposed release, its age is treated as unknown.
 **Alternative:** first day seen in the archive. Rejected because the archive starts in 2024.
-*Made during milestone 2; pending owner review.*
+*Made during milestone 2; reviewed by the owner before milestone 3.*
 
 ## 11. Cards that disappear or lose their price
 **Chosen:** no target, and each case is counted by reason in `target_status`. `target_last_seen` assumes
@@ -64,13 +64,45 @@ the last known price held, for a sensitivity check. `target_median` uses the 7 d
 centred on it, so it is known at the same time as the main target and the split rules stay the same.
 **Alternatives:** fill in the last price as the real target (invents outcomes); drop silently (hides
 survivorship bias).
-*Made during milestone 2; pending owner review.*
+*Made during milestone 2; reviewed by the owner before milestone 3.*
 
 ## 12. Features built so far
 **Chosen:** only what the baselines and reports need: price, 30-day change, days unchanged, set age and
 rarity. If the archive from exactly 30 days ago is missing, one up to 3 days older is used.
 **Alternative:** build the LightGBM features now. Left for Phase 2.
-*Made during milestone 2; pending owner review.*
+*Made during milestone 2; reviewed by the owner before milestone 3.*
+
+## 13. Sealed test period
+**Chosen:** the last 6 folds start on a fixed date, 2026-05-28, and the backtest never opens example
+files from then on. "The last 6 folds" would drift open as new archives arrive. Outcomes of the last
+open fold still run up to 30 days into the sealed period.
+**Alternative:** leave a 30-day gap before the sealed period, at the cost of one open fold.
+*Made during milestone 3; pending owner review.*
+
+## 14. Baseline details
+**Chosen:** trend is `damping x last 30 days' change`, with the damping that minimises absolute error on
+training data. Set-age/rarity is a median that falls back to set age, then to everything, below 200 rows.
+All three get P10 and P90 from their own training errors by price tier, so they differ only in the point
+forecast. Models train on the same $1+ cards they are scored on.
+**Alternatives:** undamped trend (a weak opponent); least squares (pulled around by extreme moves);
+ranges by set age as well (likely better for new sets, but few rows).
+*Made during milestone 3; pending owner review.*
+
+## 15. When a model counts as better
+**Chosen:** the 95% interval of its fold-by-fold difference from no change must be entirely below zero.
+Folds are resampled in neighbouring pairs, because one fold's outcomes run into the next, and the
+interval is widened for the small number of folds. In simulations with 21 folds, a useless model was
+called better 2.3% of the time with independent folds and 4.1% with strongly correlated ones; without
+the widening it was 5% to 7%.
+**Alternative:** plain bootstrap over folds. Rejected because of those false positives.
+*Made during milestone 3; pending owner review.*
+
+## 16. Experiment tracking
+**Chosen:** `mlflow-skinny` with a local SQLite file and telemetry off. Predictions in Parquet are the
+source of truth.
+**Alternatives:** full `mlflow` (649 MB installed against 94 MB); plain-folder storage (no longer
+supported by current MLflow).
+*Made during milestone 3; pending owner review.*
 
 ## Known limitations
 

@@ -8,6 +8,9 @@ from pathlib import Path
 import polars as pl
 
 from cardval.dataset.build import build_examples
+from cardval.forecast.backtest import run_backtest
+from cardval.forecast.report import format_report as format_backtest
+from cardval.forecast.tracking import log_backtest
 from cardval.ingest.download import DownloadError, TcgcsvClient, download_archives
 from cardval.ingest.metadata import build_metadata_tables, fetch_metadata
 from cardval.ingest.quality import format_report, run_checks
@@ -18,6 +21,7 @@ from cardval.storage import DataPaths
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="cardval")
     parser.add_argument("--data-dir", type=Path, default=Path("data"))
+    parser.add_argument("--set-dates", type=Path, default=Path("reference/set_dates.csv"))
     commands = parser.add_subparsers(dest="command", required=True)
 
     download = commands.add_parser("download", help="fetch daily archives that are not cached")
@@ -32,7 +36,6 @@ def main(argv: list[str] | None = None) -> int:
     metadata.add_argument("--refresh", action="store_true", help="start a new snapshot today")
 
     dataset = commands.add_parser("dataset", help="build features and targets")
-    dataset.add_argument("--set-dates", type=Path, default=Path("reference/set_dates.csv"))
     dataset.add_argument(
         "--forecast-date",
         type=date.fromisoformat,
@@ -40,12 +43,19 @@ def main(argv: list[str] | None = None) -> int:
         help="use these dates instead of every week (repeatable)",
     )
 
+    commands.add_parser("backtest", help="score the baselines and print the results")
+    commands.add_parser("rebuild", help="ingest, dataset and backtest, from cached files only")
+
     commands.add_parser("quality", help="check the loaded prices and print a report")
 
     args = parser.parse_args(argv)
     paths = DataPaths(args.data_dir)
     if args.command == "download":
         return _download(args, paths)
+    if args.command == "backtest":
+        return _backtest(paths)
+    if args.command == "rebuild":
+        return _rebuild(args, paths)
     if args.command == "metadata":
         return _metadata(args, paths)
     if args.command == "dataset":
@@ -92,3 +102,31 @@ def _metadata(args: argparse.Namespace, paths: DataPaths) -> int:
     sets, products = build_metadata_tables(paths)
     print(f"snapshot {snapshot.name}: {sets.height} sets, {products.height} products")
     return 0
+
+
+def _backtest(paths: DataPaths) -> int:
+    try:
+        result = run_backtest(paths)
+    except (FileNotFoundError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    report = format_backtest(result)
+    log_backtest(paths, result, report)
+    print(report)
+    return 0
+
+
+def _rebuild(args: argparse.Namespace, paths: DataPaths) -> int:
+    """Everything from cached files to the results table. Makes no requests."""
+    result = ingest_archives(paths)
+    print("ingest:", ", ".join(f"{name} {count}" for name, count in result.items()))
+    issues = run_checks(paths)
+    errors = issues.filter(pl.col("severity") == "error").height
+    print(f"quality: {issues.height} findings, {errors} errors")
+    if errors:
+        print("error: see `cardval quality`", file=sys.stderr)
+        return 1
+    build_metadata_tables(paths)
+    summary = build_examples(paths, args.set_dates)
+    print(f"dataset: {summary.height} forecast dates, {summary['examples'].sum():,} examples\n")
+    return _backtest(paths)
