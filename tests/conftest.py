@@ -6,7 +6,7 @@ from pathlib import Path
 import py7zr
 import pytest
 
-from cardval.ingest.paths import DataPaths
+from cardval.storage import DataPaths
 
 PPMD = [{"id": py7zr.FILTER_PPMD, "order": 6, "mem": 24}]
 

@@ -8,7 +8,7 @@ from pathlib import Path
 import polars as pl
 import py7zr
 
-from cardval.ingest.paths import archive_date
+from cardval.storage import archive_date
 
 POKEMON_CATEGORY = "3"
 

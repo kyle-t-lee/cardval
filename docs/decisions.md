@@ -44,9 +44,40 @@ outlier often needs later prices, which would leak.
 **Chosen:** `py7zr`, so no system 7-Zip is needed locally or in CI.
 **Alternative:** the `7z` command, an extra system dependency.
 
+## 9. Which products are singles
+**Chosen:** a product is a single if it has a rarity other than "Code Card". Checked against all 222 sets:
+nothing without a rarity was a card. First Partner Pack is excluded with the jumbo cards, because its
+cards are oversized. Products sold as a set of V-UNION pieces are kept.
+**Alternative:** match words in product names. Rejected as fragile ("G Booster" is a card).
+*Made during milestone 2; pending owner review.*
+
+## 10. Set release dates
+**Chosen:** TCGplayer's `publishedOn`, corrected by `reference/set_dates.csv`. For 14 sets it only
+showed the day we fetched it. Sets that mix cards from many years have no age. If a set was priced more
+than 180 days before its supposed release, its age is treated as unknown.
+**Alternative:** first day seen in the archive. Rejected because the archive starts in 2024.
+*Made during milestone 2; pending owner review.*
+
+## 11. Cards that disappear or lose their price
+**Chosen:** no target, and each case is counted by reason in `target_status`. `target_last_seen` assumes
+the last known price held, for a sensitivity check. `target_median` uses the 7 days ending on D+30, not
+centred on it, so it is known at the same time as the main target and the split rules stay the same.
+**Alternatives:** fill in the last price as the real target (invents outcomes); drop silently (hides
+survivorship bias).
+*Made during milestone 2; pending owner review.*
+
+## 12. Features built so far
+**Chosen:** only what the baselines and reports need: price, 30-day change, days unchanged, set age and
+rarity. If the archive from exactly 30 days ago is missing, one up to 3 days older is used.
+**Alternative:** build the LightGBM features now. Left for Phase 2.
+*Made during milestone 2; pending owner review.*
+
 ## Known limitations
 
 - **Condition:** TCGCSV has no per-condition prices. Market price is treated as a general raw price; for
   older cards it can reflect played copies.
 - **Volume:** there is no sales count, so thin trading can only be inferred from unchanged prices.
+- **Metadata history:** rarity, names and set dates are today's values applied to past dates, a small
+  leak. Products deleted before our first metadata snapshot cannot be classified, so they are left out
+  and counted (118 of 37,234 rows on 2024-02-08).
 - **Archive cache:** where the full history will be stored is not decided yet.

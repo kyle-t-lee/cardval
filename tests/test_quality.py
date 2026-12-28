@@ -7,7 +7,7 @@ from conftest import envelope, price
 from cardval.cli import main
 from cardval.ingest.extract import PRICE_SCHEMA
 from cardval.ingest.quality import run_checks
-from cardval.ingest.store import write_parquet
+from cardval.storage import write_parquet
 
 
 @pytest.fixture

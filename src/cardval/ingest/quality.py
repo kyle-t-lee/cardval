@@ -8,8 +8,8 @@ price did afterwards.
 import duckdb
 import polars as pl
 
-from cardval.ingest.paths import DataPaths
-from cardval.ingest.store import read_log, write_parquet
+from cardval.ingest.store import read_log
+from cardval.storage import DataPaths, write_parquet
 
 JUMP_FACTOR = 2.0
 JUMP_MIN_PRICE = 1.0

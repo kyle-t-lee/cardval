@@ -9,7 +9,7 @@ from pathlib import Path
 import polars as pl
 
 from cardval.ingest.extract import read_archive
-from cardval.ingest.paths import DataPaths, archive_date
+from cardval.storage import DataPaths, archive_date, write_parquet
 
 # Increase when extract.py changes its output, so existing days are rebuilt.
 PARSER_VERSION = 1
@@ -24,14 +24,6 @@ LOG_SCHEMA = {
     "empty_group_count": pl.Int64,
     "error": pl.String,
 }
-
-
-def write_parquet(frame: pl.DataFrame, target: Path) -> None:
-    """Write through a temporary file so an interrupted run never leaves half a file."""
-    target.parent.mkdir(parents=True, exist_ok=True)
-    tmp = target.with_name(target.name + ".tmp")
-    frame.write_parquet(tmp)
-    tmp.replace(target)
 
 
 def read_log(paths: DataPaths) -> pl.DataFrame:

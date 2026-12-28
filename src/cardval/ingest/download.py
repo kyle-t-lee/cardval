@@ -12,7 +12,7 @@ from pathlib import Path
 
 import httpx
 
-from cardval.ingest.paths import DataPaths
+from cardval.storage import DataPaths
 
 BASE_URL = "https://tcgcsv.com"
 USER_AGENT = "cardval/0.1.0"
