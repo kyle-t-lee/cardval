@@ -6,7 +6,7 @@ import polars as pl
 import pytest
 from polars.testing import assert_frame_equal
 
-from cardval.dataset.build import build_examples, weekly_forecast_dates
+from cardval.dataset.build import TARGET_STATUSES, build_examples, weekly_forecast_dates
 from cardval.dataset.cards import classify_products, load_release_dates
 from cardval.dataset.examples import features_at, targets_at
 from cardval.ingest.extract import PRICE_SCHEMA
@@ -111,7 +111,7 @@ def test_counts_explain_every_row(paths, put):
         "not_single": 2,
         "excluded_set": 0,
         "no_metadata": 1,
-        "no_price": 1,
+        "unpriced": 1,
         "examples": 1,
     }
 
@@ -249,8 +249,12 @@ def test_weekly_dates_skip_missing_archives():
 
 def test_build_is_repeatable_and_removes_old_files(paths, put, tmp_path):
     for offset in range(38):
-        put(offset, {1: 10.0 + offset, 2: 5.0})
-    products = [{"product_id": 1, "rarity": "Rare"}, {"product_id": 2, "rarity": None}]
+        put(offset, {1: 10.0 + offset, 2: 5.0, 3: None})
+    products = [
+        {"product_id": 1, "rarity": "Rare"},
+        {"product_id": 2, "rarity": None},
+        {"product_id": 3, "rarity": "Rare"},
+    ]
     write_parquet(pl.DataFrame(products, schema=PRODUCT_SCHEMA), paths.products)
     write_parquet(set_table(), paths.sets)
     csv: Path = tmp_path / "dates.csv"
@@ -258,6 +262,10 @@ def test_build_is_repeatable_and_removes_old_files(paths, put, tmp_path):
     write_parquet(pl.DataFrame({"old": [1]}), paths.examples / "2020-01-01.parquet")
 
     summary = build_examples(paths, csv)
+    left_out = ["not_single", "excluded_set", "no_metadata", "unpriced"]
+    assert (summary["rows"] == summary.select(*left_out, "examples").sum_horizontal()).all()
+    assert (summary["examples"] == summary.select(TARGET_STATUSES).sum_horizontal()).all()
+    assert summary["unpriced"].to_list() == [1] * 6
     assert summary["ok"].to_list() == [1, 1, 0, 0, 0, 0]
     assert summary["pending"].to_list() == [0, 0, 1, 1, 1, 1]
     assert summary["not_single"].to_list() == [1] * 6

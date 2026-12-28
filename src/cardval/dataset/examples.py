@@ -64,7 +64,7 @@ def features_at(
         "not_single": today.filter(pl.col("kind").is_in(["sealed", "code_card"])).height,
         "excluded_set": today.filter(is_single & in_excluded_set).height,
         "no_metadata": today["kind"].null_count(),
-        "no_price": singles.height - examples.height,
+        "unpriced": singles.height - examples.height,
         "examples": examples.height,
     }
 
