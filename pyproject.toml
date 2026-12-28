@@ -1,0 +1,37 @@
+[project]
+name = "cardval"
+version = "0.1.0"
+description = "30-day price forecasts for raw Pokemon cards"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "duckdb>=2.0.1",
+    "httpx>=0.29.0",
+    "polars>=2.2.0",
+    "py7zr>=1.1.5",
+]
+
+[project.scripts]
+cardval = "cardval.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "PTH", "RUF"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q --strict-markers"
+filterwarnings = ["error"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
+]
