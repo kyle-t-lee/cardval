@@ -5,6 +5,7 @@ import httpx
 import pytest
 
 from cardval.ingest.download import (
+    ARCHIVE_INTERVAL_SECONDS,
     MIN_INTERVAL_SECONDS,
     SEVEN_ZIP_MAGIC,
     USER_AGENT,
@@ -60,7 +61,7 @@ def test_never_downloads_an_archive_twice(paths, connect):
 def test_throttles_names_itself_and_counts_requests(paths, connect):
     server, sleeps = Server(), []
     download_archives([DAY, DAY + timedelta(days=1)], paths, connect(server, sleeps))
-    assert sleeps == [MIN_INTERVAL_SECONDS] * 3
+    assert sleeps == [MIN_INTERVAL_SECONDS] + [ARCHIVE_INTERVAL_SECONDS] * 2
     assert {r.headers["user-agent"] for r in server.requests} == {USER_AGENT}
     assert list(json.loads(paths.request_ledger.read_text()).values()) == [3]
 
@@ -85,8 +86,8 @@ def test_large_batch_needs_explicit_permission(paths, connect):
 
 @pytest.mark.parametrize("status", [403, 429])
 def test_stops_at_once_when_blocked(paths, connect, status):
-    server = Server(httpx.Response(status))
-    with pytest.raises(DownloadError, match=str(status)):
+    server = Server(httpx.Response(status, headers={"Retry-After": "600"}))
+    with pytest.raises(DownloadError, match=f"HTTP {status}, retry after 600"):
         download_archives([DAY, DAY + timedelta(days=1)], paths, connect(server))
     assert len(server.requests) == 2
 
@@ -94,7 +95,7 @@ def test_stops_at_once_when_blocked(paths, connect, status):
 def test_retries_temporary_failures_with_backoff(paths, connect):
     server, sleeps = Server(httpx.ConnectError("reset"), httpx.Response(503)), []
     assert download_archives([DAY], paths, connect(server, sleeps))["downloaded"] == [DAY]
-    assert sleeps == [1, 1, 2, 4]
+    assert sleeps == [1, 30, 60, 120]
 
 
 def test_missing_day_is_reported_and_the_rest_continue(paths, connect):

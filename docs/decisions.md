@@ -104,6 +104,13 @@ source of truth.
 supported by current MLflow).
 *Made during milestone 3; pending owner review.*
 
+## 17. Download pace
+**Chosen:** 30 seconds between archives and 1 second between other requests. TCGCSV answered HTTP 429
+after 24 archives at one a second, and does not publish the archive limit. The downloader stops on a 429
+and never retries it by itself.
+**Alternative:** faster batches with pauses. Rejected because the docs warn of bans for heavy archive use.
+*Made during milestone 4; pending owner review.*
+
 ## Known limitations
 
 - **Condition:** TCGCSV has no per-condition prices. Market price is treated as a general raw price; for

@@ -18,9 +18,13 @@ BASE_URL = "https://tcgcsv.com"
 USER_AGENT = "cardval/0.1.0"
 FIRST_ARCHIVE = date(2024, 2, 8)
 MIN_INTERVAL_SECONDS = 1.0
+# Archives have a stricter, undocumented limit: at one a second, the site answered HTTP 429
+# after 24 of them. This spacing is a cautious guess, not a published number.
+ARCHIVE_INTERVAL_SECONDS = 30.0
 MAX_REQUESTS_PER_DAY = 2_000
 MAX_ATTEMPTS = 3
 SMALL_BATCH = 7
+PROGRESS_EVERY = 20
 SEVEN_ZIP_MAGIC = b"7z\xbc\xaf\x27\x1c"
 
 
@@ -65,13 +69,13 @@ class TcgcsvClient:
         tmp.write_text(json.dumps(counts))
         tmp.replace(self._ledger)
 
-    def get(self, path: str) -> bytes | None:
+    def get(self, path: str, interval: float = MIN_INTERVAL_SECONDS) -> bytes | None:
         """Return the body, or None on 404. Retries only network errors and 5xx."""
         problem = ""
         for attempt in range(1, MAX_ATTEMPTS + 1):
             self._count_request()
             # Waiting before every request also spaces out separate runs.
-            self._sleep(MIN_INTERVAL_SECONDS * 2 ** (attempt - 1))
+            self._sleep(interval * 2 ** (attempt - 1))
             try:
                 response = self._http.get(path)
             except httpx.TransportError as exc:
@@ -82,6 +86,8 @@ class TcgcsvClient:
             if response.status_code == 404:
                 return None
             problem = f"HTTP {response.status_code}"
+            if wait := response.headers.get("retry-after"):
+                problem += f", retry after {wait}"
             if response.status_code < 500:
                 # 403 and 429 mean blocked or throttled: stop, don't push on.
                 break
@@ -120,7 +126,7 @@ def download_archives(
     paths.archives.mkdir(parents=True, exist_ok=True)
     for day in wanted:
         target = paths.archive(day)
-        body = client.get(f"/archive/tcgplayer/{target.name}")
+        body = client.get(f"/archive/tcgplayer/{target.name}", ARCHIVE_INTERVAL_SECONDS)
         if body is None:
             result["not_found"].append(day)
             continue
@@ -130,4 +136,8 @@ def download_archives(
         partial.write_bytes(body)
         partial.replace(target)
         result["downloaded"].append(day)
+        if len(result["downloaded"]) % PROGRESS_EVERY == 0:
+            print(
+                f"{len(result['downloaded'])} of {len(wanted)} downloaded, up to {day}", flush=True
+            )
     return result
