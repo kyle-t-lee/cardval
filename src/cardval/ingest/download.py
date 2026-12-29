@@ -18,9 +18,12 @@ BASE_URL = "https://tcgcsv.com"
 USER_AGENT = "cardval/0.1.0"
 FIRST_ARCHIVE = date(2024, 2, 8)
 MIN_INTERVAL_SECONDS = 1.0
-# Archives have a stricter, undocumented limit: at one a second, the site answered HTTP 429
-# after 24 of them. This spacing is a cautious guess, not a published number.
-ARCHIVE_INTERVAL_SECONDS = 30.0
+# Archives have a stricter, undocumented limit. HTTP 429 came after 24 at one a second and after
+# 46 at one per 30 seconds, which fits an allowance of about one a minute after a short burst.
+ARCHIVE_INTERVAL_SECONDS = 90.0
+# The docs say throttling lasts 10 minutes. Wait well past that, and only a few times.
+COOLDOWN_SECONDS = 30 * 60.0
+MAX_COOLDOWNS = 2
 MAX_REQUESTS_PER_DAY = 2_000
 MAX_ATTEMPTS = 3
 SMALL_BATCH = 7
@@ -29,6 +32,10 @@ SEVEN_ZIP_MAGIC = b"7z\xbc\xaf\x27\x1c"
 
 
 class DownloadError(RuntimeError):
+    pass
+
+
+class RateLimitedError(DownloadError):
     pass
 
 
@@ -88,10 +95,14 @@ class TcgcsvClient:
             problem = f"HTTP {response.status_code}"
             if wait := response.headers.get("retry-after"):
                 problem += f", retry after {wait}"
+            if response.status_code == 429:
+                raise RateLimitedError(f"{path}: {problem}")
             if response.status_code < 500:
-                # 403 and 429 mean blocked or throttled: stop, don't push on.
-                break
+                break  # 403 means blocked: stop, don't push on
         raise DownloadError(f"{path}: {problem}")
+
+    def cool_down(self) -> None:
+        self._sleep(COOLDOWN_SECONDS)
 
     def latest_day(self) -> date:
         body = self.get("/last-updated.txt")
@@ -124,9 +135,20 @@ def download_archives(
         raise DownloadError(f"{wanted[-1]}: latest published day is {latest}")
 
     paths.archives.mkdir(parents=True, exist_ok=True)
+    cooldowns = 0
     for day in wanted:
         target = paths.archive(day)
-        body = client.get(f"/archive/tcgplayer/{target.name}", ARCHIVE_INTERVAL_SECONDS)
+        url = f"/archive/tcgplayer/{target.name}"
+        try:
+            body = client.get(url, ARCHIVE_INTERVAL_SECONDS)
+        except RateLimitedError as exc:
+            if cooldowns == MAX_COOLDOWNS:
+                raise
+            cooldowns += 1
+            print(f"{exc}; waiting {COOLDOWN_SECONDS / 60:.0f} minutes", flush=True)
+            client.cool_down()
+            # A second refusal in a row is not caught, so it ends the run.
+            body = client.get(url, ARCHIVE_INTERVAL_SECONDS)
         if body is None:
             result["not_found"].append(day)
             continue

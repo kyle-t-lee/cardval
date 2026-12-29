@@ -6,6 +6,7 @@ import pytest
 
 from cardval.ingest.download import (
     ARCHIVE_INTERVAL_SECONDS,
+    COOLDOWN_SECONDS,
     MIN_INTERVAL_SECONDS,
     SEVEN_ZIP_MAGIC,
     USER_AGENT,
@@ -84,18 +85,43 @@ def test_large_batch_needs_explicit_permission(paths, connect):
     assert result["downloaded"] == days
 
 
-@pytest.mark.parametrize("status", [403, 429])
-def test_stops_at_once_when_blocked(paths, connect, status):
-    server = Server(httpx.Response(status, headers={"Retry-After": "600"}))
-    with pytest.raises(DownloadError, match=f"HTTP {status}, retry after 600"):
+def test_stops_at_once_when_blocked(paths, connect):
+    server = Server(httpx.Response(403))
+    with pytest.raises(DownloadError, match="HTTP 403"):
         download_archives([DAY, DAY + timedelta(days=1)], paths, connect(server))
     assert len(server.requests) == 2
+
+
+def limited():
+    return httpx.Response(429, headers={"Retry-After": "600"})
+
+
+def test_waits_once_when_rate_limited_then_continues(paths, connect):
+    server, sleeps = Server(limited()), []
+    assert download_archives([DAY], paths, connect(server, sleeps))["downloaded"] == [DAY]
+    assert sleeps == [1, ARCHIVE_INTERVAL_SECONDS, COOLDOWN_SECONDS, ARCHIVE_INTERVAL_SECONDS]
+
+
+def test_stops_when_still_limited_after_waiting(paths, connect):
+    server = Server(limited(), limited())
+    with pytest.raises(DownloadError, match="HTTP 429, retry after 600"):
+        download_archives([DAY], paths, connect(server))
+    assert len(server.requests) == 3
+
+
+def test_waits_only_a_few_times_per_run(paths, connect):
+    ok = [httpx.Response(200, content=BODY) for _ in range(2)]
+    server = Server(limited(), ok[0], limited(), ok[1], limited())
+    days = [DAY + timedelta(days=n) for n in range(4)]
+    with pytest.raises(DownloadError, match="HTTP 429"):
+        download_archives(days, paths, connect(server))
+    assert [paths.archive(day).exists() for day in days] == [True, True, False, False]
 
 
 def test_retries_temporary_failures_with_backoff(paths, connect):
     server, sleeps = Server(httpx.ConnectError("reset"), httpx.Response(503)), []
     assert download_archives([DAY], paths, connect(server, sleeps))["downloaded"] == [DAY]
-    assert sleeps == [1, 30, 60, 120]
+    assert sleeps == [1, 90, 180, 360]
 
 
 def test_missing_day_is_reported_and_the_rest_continue(paths, connect):

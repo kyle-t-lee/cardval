@@ -105,10 +105,12 @@ supported by current MLflow).
 *Made during milestone 3; pending owner review.*
 
 ## 17. Download pace
-**Chosen:** 30 seconds between archives and 1 second between other requests. TCGCSV answered HTTP 429
-after 24 archives at one a second, and does not publish the archive limit. The downloader stops on a 429
-and never retries it by itself.
-**Alternative:** faster batches with pauses. Rejected because the docs warn of bans for heavy archive use.
+**Chosen:** 90 seconds between archives and 1 second between other requests. TCGCSV does not publish its
+archive limit. It answered HTTP 429 after 24 archives at one a second, and after 46 at one per 30
+seconds, which fits roughly one a minute after a short burst. On a 429 the downloader waits 30 minutes
+and tries once more. It stops if refused again straight away, on the third 429 of a run, or on any 403.
+**Alternatives:** faster batches with pauses (the docs warn of bans for heavy archive use); always
+stopping on a 429 (safest, but a day-long run then needs watching).
 *Made during milestone 4; pending owner review.*
 
 ## Known limitations
